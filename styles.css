@@ -1,0 +1,302 @@
+/* ==========================================================================
+   Cờ Rít Mợt Pre Sen Tồ — responsive stylesheet
+
+   Mobile-first: the base rules describe the smallest smartphones (~320px)
+   and every larger breakpoint only adds breathing room. The scene is a single
+   full-viewport stage, so neither axis is allowed to scroll.
+
+   The tree itself is an ASCII <pre> whose column/row grid and font size are
+   solved in JS (src/grid-renderer.js) from the live viewport. This file owns
+   the surrounding chrome: typography, spacing, touch targets and layout.
+   ========================================================================== */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+:root {
+  --bg: #050907;
+  --gold: #ffe27a;
+  --gold-soft: rgba(255, 226, 122, 0.78);
+
+  /* Safe-area insets keep the art clear of notches and home indicators. */
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+
+  /* Fluid spacing scales with the viewport instead of jumping at breakpoints. */
+  --ui-gap: clamp(6px, 1.8vw, 12px);
+  --ui-pad-x: clamp(12px, 4vw, 24px);
+  --hint-zone: clamp(24px, 5vh, 40px);
+
+  /* Fluid type stays legible at 320px wide and grows through phablets. */
+  --fs-wish: clamp(12.5px, 0.72rem + 0.7vw, 15.5px);
+  --fs-btn: clamp(11.5px, 0.7rem + 0.5vw, 14px);
+  --fs-hint: clamp(10.5px, 0.66rem + 0.45vw, 13px);
+
+  --wish-lines: 2;
+  --tap-min: 44px;
+  --ui-max: 560px;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  max-width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color-scheme: dark;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+  touch-action: none;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 100vh;
+  min-height: 100dvh;
+  padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+}
+
+#snow {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.stage {
+  position: relative;
+  z-index: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--ui-gap);
+  width: 100%;
+  max-width: 100%;
+  /* Reserves the strip the fixed #hint sits in, so the plaque and the hint
+     line never collide when vertical space runs short. */
+  padding: 0 var(--ui-pad-x) var(--hint-zone);
+}
+
+#tree {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0;
+  max-width: 100%;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace;
+  line-height: 1;
+  letter-spacing: 0;
+  white-space: pre;
+  pointer-events: none;
+}
+
+#tree .glow {
+  text-shadow: 0 0 7px currentColor;
+}
+
+#wishes {
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 0 clamp(4px, 2vw, 12px);
+  width: 100%;
+  max-width: var(--ui-max);
+  /* Reserving whole lines keeps the scene from reflowing when a longer wish
+     is revealed mid-animation. */
+  min-height: calc(var(--wish-lines) * 1.35 * var(--fs-wish));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace;
+  pointer-events: none;
+  animation: wishes-fade-in 1s ease both;
+}
+
+.wishes-line {
+  margin: 0;
+  font-size: var(--fs-wish);
+  line-height: 1.35;
+  letter-spacing: 0.03em;
+  color: var(--gold);
+  overflow-wrap: break-word;
+  text-wrap: balance;
+}
+
+#wishes.wish-reveal {
+  animation: wishes-fade-in 0.5s ease both;
+}
+
+#secret-bar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+}
+
+#secret-hint-btn {
+  appearance: none;
+  -webkit-appearance: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: var(--tap-min);
+  min-width: var(--tap-min);
+  padding: 0 clamp(16px, 5vw, 28px);
+  background: rgba(255, 226, 122, 0.06);
+  border: 1px solid rgba(255, 226, 122, 0.24);
+  border-radius: 999px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace;
+  font-size: var(--fs-btn);
+  line-height: 1.2;
+  letter-spacing: 0.05em;
+  color: var(--gold-soft);
+  cursor: pointer;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+}
+
+#secret-hint-btn:active {
+  transform: scale(0.97);
+}
+
+#secret-hint-btn:focus-visible {
+  outline: 2px solid var(--gold);
+  outline-offset: 3px;
+}
+
+@media (hover: hover) {
+  #secret-hint-btn:hover {
+    background: rgba(255, 226, 122, 0.14);
+    border-color: rgba(255, 226, 122, 0.45);
+  }
+}
+
+@keyframes wishes-fade-in {
+  from {
+    opacity: 0;
+    transform: translateY(5px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+#hint {
+  position: fixed;
+  left: 50%;
+  bottom: calc(var(--safe-bottom) + clamp(8px, 2vh, 16px));
+  transform: translateX(-50%);
+  z-index: 2;
+  max-width: 100%;
+  padding: 0 var(--ui-pad-x);
+  text-align: center;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace;
+  font-size: var(--fs-hint);
+  line-height: 1;
+  letter-spacing: 0.1em;
+  color: rgba(168, 200, 178, 0.36);
+  pointer-events: none;
+  opacity: 1;
+  transition: opacity 0.85s ease;
+}
+
+#hint.hidden {
+  opacity: 0;
+}
+
+/* --------------------------------------------------------------------------
+   Breakpoints
+   -------------------------------------------------------------------------- */
+
+/* Large phones (≥400px). */
+@media (min-width: 400px) {
+  :root {
+    --ui-max: 620px;
+  }
+}
+
+/* Phablets and small tablets in portrait (≥480px). */
+@media (min-width: 480px) {
+  :root {
+    --ui-max: 660px;
+    --ui-pad-x: clamp(16px, 3vw, 28px);
+  }
+}
+
+/* Tablets (≥768px). */
+@media (min-width: 768px) {
+  :root {
+    --ui-gap: clamp(8px, 1.4vw, 14px);
+    --ui-max: 720px;
+  }
+}
+
+/* Tablets in landscape and small laptops (≥1024px). */
+@media (min-width: 1024px) {
+  :root {
+    --ui-max: 780px;
+  }
+}
+
+/* Landscape phones: height is the scarce resource, so trim the vertical stack
+   and hand the reclaimed rows to the tree. */
+@media (orientation: landscape) and (max-height: 520px) {
+  :root {
+    --ui-gap: 6px;
+    --hint-zone: 0px;
+    --wish-lines: 1;
+    --fs-wish: clamp(11.5px, 0.7rem + 0.3vw, 13.5px);
+  }
+
+  #hint {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   Input hardware
+   -------------------------------------------------------------------------- */
+
+/* Touch pointers keep the full 44px target. */
+@media (pointer: coarse) {
+  :root {
+    --tap-min: 44px;
+  }
+}
+
+/* Mouse pointers on roomy screens can afford a slimmer plaque. */
+@media (pointer: fine) and (min-width: 900px) {
+  :root {
+    --tap-min: 36px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #wishes {
+    animation: none;
+  }
+
+  #hint {
+    transition: none;
+  }
+}

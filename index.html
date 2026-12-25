@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#050907">
+  <title>Mi Ni Cờ Rít Mợt Pre Sen Tồ</title>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="src/config.js"></script>
+  <script defer src="src/tree-model.js"></script>
+  <script defer src="src/grid-renderer.js"></script>
+  <script defer src="src/sky-canvas.js"></script>
+  <script defer src="src/winter-scene.js"></script>
+  <script defer src="src/snow-canvas.js"></script>
+  <script defer src="src/secret-wishes.js"></script>
+  <script defer src="src/input-controller.js"></script>
+  <script defer src="src/app.js"></script>
+</head>
+<body>
+  <canvas id="snow" aria-hidden="true"></canvas>
+  <main class="stage">
+    <pre id="tree" aria-hidden="true"></pre>
+    <section id="wishes" aria-label="Holiday wishes for Ted Bi">
+      <p id="wish-line" class="wishes-line">Warmest wishes for you, Ted Bi.</p>
+    </section>
+    <div id="secret-bar" data-ui="true">
+      <button id="secret-hint-btn" type="button">hint · 0 of 6</button>
+    </div>
+  </main>
+  <div id="hint">tap to find a secret</div>
+</body>
+</html>
