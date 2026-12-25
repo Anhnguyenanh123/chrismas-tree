@@ -6,6 +6,7 @@
 
   function boot() {
     const snowEl = document.getElementById('snow');
+    const cursorEl = document.getElementById('cursor-fx');
     const preEl = document.getElementById('tree');
     const hintEl = document.getElementById('hint');
     const wishesEl = document.getElementById('wishes');
@@ -39,6 +40,7 @@
       hintEl,
       onTap: secrets.handleTap
     });
+    const cursorFx = TreeApp.createCursorFx(cursorEl);
 
     // The scene spreads its props over several depth tiers, so it needs to know
     // which parts of the viewport are already taken by the tree and the text.
@@ -64,6 +66,7 @@
       renderer.rebuild();
       scene.resize({ avoid: measureUiBoxes(), tree: measureTreeCone() });
       snow.resize();
+      cursorFx.resize();
     }
 
     window.addEventListener('resize', handleResize);
@@ -87,6 +90,7 @@
       snow.step(dt, false);
       secrets.step(dt);
       input.step(dt);
+      cursorFx.step(dt);
       const { rotX, rotY } = input.getView();
       renderer.render(rotX, rotY);
 
@@ -101,7 +105,7 @@
     renderer.render(rotX, rotY);
     requestAnimationFrame(tick);
 
-    TreeApp.instance = { model, renderer, sky, scene, snow, secrets, input };
+    TreeApp.instance = { model, renderer, sky, scene, snow, secrets, input, cursorFx };
   }
 
   boot();

@@ -6,6 +6,19 @@
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#050907">
   <title>Mi Ni Cờ Rít Mợt Pre Sen Tồ</title>
+
+  <!-- Favicons. The .ico is the legacy fallback, the SVG is preferred by
+       modern browsers (one tiny request, scales to any DPI), and the PNG
+       ladder covers browsers and platforms that ignore the SVG. -->
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" type="image/svg+xml" href="favicon.svg">
+  <link rel="icon" type="image/png" sizes="16x16" href="favicon-16x16.png">
+  <link rel="icon" type="image/png" sizes="32x32" href="favicon-32x32.png">
+  <link rel="icon" type="image/png" sizes="48x48" href="favicon-48x48.png">
+  <link rel="icon" type="image/png" sizes="96x96" href="favicon-96x96.png">
+  <link rel="icon" type="image/png" sizes="192x192" href="favicon-192x192.png">
+  <link rel="apple-touch-icon" href="favicon-192x192.png">
+
   <link rel="stylesheet" href="styles.css">
   <script defer src="src/config.js"></script>
   <script defer src="src/tree-model.js"></script>
@@ -15,10 +28,13 @@
   <script defer src="src/snow-canvas.js"></script>
   <script defer src="src/secret-wishes.js"></script>
   <script defer src="src/input-controller.js"></script>
+  <script defer src="src/cursor-fx.js"></script>
   <script defer src="src/app.js"></script>
 </head>
 <body>
   <canvas id="snow" aria-hidden="true"></canvas>
+  <!-- Decorative cursor ornament: purely additive, never receives input. -->
+  <canvas id="cursor-fx" aria-hidden="true"></canvas>
   <main class="stage">
     <pre id="tree" aria-hidden="true"></pre>
     <section id="wishes" aria-label="Holiday wishes for Ted Bi">
