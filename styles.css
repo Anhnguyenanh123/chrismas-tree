@@ -112,7 +112,9 @@ body {
   margin: 0;
   padding: 0;
   max-width: 100%;
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace;
+  font-family:
+    "SFMono-Regular", Consolas, "Liberation Mono", Menlo, "Courier New",
+    monospace;
   line-height: 1;
   letter-spacing: 0;
   white-space: pre;
@@ -136,7 +138,9 @@ body {
   align-items: center;
   justify-content: center;
   text-align: center;
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace;
+  font-family:
+    "SFMono-Regular", Consolas, "Liberation Mono", Menlo, "Courier New",
+    monospace;
   pointer-events: none;
   animation: wishes-fade-in 1s ease both;
 }
@@ -175,7 +179,9 @@ body {
   background: rgba(255, 226, 122, 0.06);
   border: 1px solid rgba(255, 226, 122, 0.24);
   border-radius: 999px;
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace;
+  font-family:
+    "SFMono-Regular", Consolas, "Liberation Mono", Menlo, "Courier New",
+    monospace;
   font-size: var(--fs-btn);
   line-height: 1.2;
   letter-spacing: 0.05em;
@@ -183,7 +189,10 @@ body {
   cursor: pointer;
   pointer-events: auto;
   -webkit-tap-highlight-color: transparent;
-  transition: background 0.2s ease, border-color 0.2s ease, transform 0.15s ease;
+  transition:
+    background 0.2s ease,
+    border-color 0.2s ease,
+    transform 0.15s ease;
 }
 
 #secret-hint-btn:active {
@@ -222,7 +231,9 @@ body {
   max-width: 100%;
   padding: 0 var(--ui-pad-x);
   text-align: center;
-  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, 'Courier New', monospace;
+  font-family:
+    "SFMono-Regular", Consolas, "Liberation Mono", Menlo, "Courier New",
+    monospace;
   font-size: var(--fs-hint);
   line-height: 1;
   letter-spacing: 0.1em;

@@ -62,7 +62,8 @@
     getHotspots,
     summonSanta,
     setHovered,
-    setSleighPaused
+    setSleighPaused,
+    onReveal
   }) {
     const ctx = canvasEl && canvasEl.getContext ? canvasEl.getContext('2d') : null;
     const byId = new Map(SECRET_CATALOG.map((item) => [item.id, item]));
@@ -137,6 +138,9 @@
       replayWishAnimation();
       spawnBurst(spot.x, spot.y);
       updateHintControl();
+
+      // Let the scene throw fireworks at the spot that was just uncovered.
+      if (onReveal) onReveal(spot, count);
 
       // The sleigh pauses when its wish is revealed, then resumes shortly after.
       if (spot.id === 'santa' && setSleighPaused) {

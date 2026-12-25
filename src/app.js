@@ -17,6 +17,7 @@
     const renderer = TreeApp.createGridRenderer(preEl, model);
     const sky = TreeApp.createSkyBackdrop(snowEl);
     const scene = TreeApp.createWinterScene(snowEl);
+    const fireworks = TreeApp.createFireworks(snowEl);
     const snow = TreeApp.createSnowBackdrop(snowEl);
     const secrets = TreeApp.createSecretWishes({
       canvasEl: snowEl,
@@ -34,7 +35,8 @@
         scene.setHovered(id);
         renderer.setHovered(id);
       },
-      setSleighPaused: (paused) => scene.setSleighPaused(paused)
+      setSleighPaused: (paused) => scene.setSleighPaused(paused),
+      onReveal: (spot) => fireworks.celebrate(spot.x, spot.y)
     });
     const input = TreeApp.createInputController({
       hintEl,
@@ -65,6 +67,7 @@
       sky.resize();
       renderer.rebuild();
       scene.resize({ avoid: measureUiBoxes(), tree: measureTreeCone() });
+      fireworks.resize();
       snow.resize();
       cursorFx.resize();
     }
@@ -86,7 +89,15 @@
       }
 
       sky.step(dt, true);
+      // Scene first, then fireworks: the shared canvas paints mountains and
+      // hills inside scene.step, so the shells must land on top of them or the
+      // ridgelines would swallow the bursts.
       scene.step(dt, false);
+      const lights = scene.takeFireworkLights();
+      for (let i = 0; i < lights.length; i++) {
+        fireworks.launch(lights[i].x, lights[i].y);
+      }
+      fireworks.step(dt);
       snow.step(dt, false);
       secrets.step(dt);
       input.step(dt);
@@ -99,13 +110,14 @@
 
     sky.step(0, true);
     scene.step(0, false);
+    fireworks.step(0);
     snow.step(0, false);
     secrets.step(0);
     const { rotX, rotY } = input.getView();
     renderer.render(rotX, rotY);
     requestAnimationFrame(tick);
 
-    TreeApp.instance = { model, renderer, sky, scene, snow, secrets, input, cursorFx };
+    TreeApp.instance = { model, renderer, sky, scene, fireworks, snow, secrets, input, cursorFx };
   }
 
   boot();

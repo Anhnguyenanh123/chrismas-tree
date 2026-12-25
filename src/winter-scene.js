@@ -4,6 +4,14 @@
   const TreeApp = (window.TreeApp = window.TreeApp || {});
   const clamp = TreeApp.clamp;
 
+  // Wrapping papers for the decorative presents, in the scene's winter palette.
+  const PRESENT_TONES = [
+    { paper: 'rgba(196, 72, 86, 0.86)', edge: 'rgba(232, 132, 140, 0.92)' },
+    { paper: 'rgba(44, 138, 84, 0.86)', edge: 'rgba(118, 200, 150, 0.92)' },
+    { paper: 'rgba(84, 128, 196, 0.86)', edge: 'rgba(150, 184, 240, 0.92)' },
+    { paper: 'rgba(206, 162, 72, 0.86)', edge: 'rgba(246, 214, 140, 0.92)' }
+  ];
+
   TreeApp.createWinterScene = function createWinterScene(canvasEl) {
     const ctx = canvasEl && canvasEl.getContext ? canvasEl.getContext('2d') : null;
     if (!ctx) {
@@ -13,7 +21,9 @@
         getHotspots() { return []; },
         setHovered() { },
         setSleighPaused() { },
-        summonSanta() { }
+        summonSanta() { },
+        getStats() { return { props: 0, presents: 0, persons: 0, gifts: 0, campfires: 0 }; },
+        takeFireworkLights() { return []; }
       };
     }
 
@@ -29,6 +39,27 @@
     let smokePuffs = [];
 
     let hoveredId = null;
+
+    // Two villagers are chosen each rebuild to walk out, trade a present and
+    // stroll home, so the scene reads as inhabited rather than static.
+    let pairA = null;
+    let pairB = null;
+    const exchange = {
+      active: false,
+      phase: 'idle',
+      t: 0,
+      nextIn: 9,
+      receipt: false,
+      ax: 0, ay: 0, bx: 0, by: 0, mx: 0, my: 0, gap: 24,
+      present: { x: 0, y: 0 }
+    };
+    const exchangeSparks = [];
+
+    // Villagers light rockets on a relaxed timer. The scene queues only the
+    // launch points; app.js owns the fireworks layer and turns each request
+    // into a ground-launched shell, so the two modules stay decoupled.
+    const fireworkLights = [];
+    let lightTimer = 5 + Math.random() * 4;
 
     // UI the props must not sit behind, plus the tree's cone, supplied by app.js.
     let avoidRects = [];
@@ -63,6 +94,63 @@
       const bottom = tier.below ? hillYAt(x, tier.below) : height * 0.97;
       const span = Math.max(bottom - top, height * 0.03);
       return top + span * depth + 2;
+    }
+
+    /**
+     * Pick the two villagers that stand closest together; the exchange walks
+     * the shorter distance and reads as neighbours trading gifts.
+     */
+    function chooseExchangePair() {
+      pairA = null;
+      pairB = null;
+      const persons = [];
+      for (let i = 0; i < props.length; i++) {
+        if (props[i].kind === 'person') persons.push(props[i]);
+      }
+      let best = Infinity;
+      for (let i = 0; i < persons.length; i++) {
+        for (let j = i + 1; j < persons.length; j++) {
+          const dx = persons[i].anchorX - persons[j].anchorX;
+          const dy = (persons[i].anchorY - persons[j].anchorY) * 0.6;
+          const d = dx * dx + dy * dy;
+          if (d < best) {
+            best = d;
+            pairA = persons[i];
+            pairB = persons[j];
+          }
+        }
+      }
+    }
+
+    /**
+     * Villagers take it in turns to set off a rocket. On a relaxed timer one
+     * random villager is picked and a launch point is queued; app.js drains the
+     * queue each frame and turns it into a ground-launched shell, so the scene
+     * never touches the fireworks layer directly.
+     */
+    function updateFireworkLights(dt) {
+      lightTimer -= dt;
+      if (lightTimer > 0) return;
+      lightTimer = 3 + Math.random() * 4;
+
+      let who = null;
+      let seen = 0;
+      for (let i = 0; i < props.length; i++) {
+        if (props[i].kind !== 'person') continue;
+        seen++;
+        if (Math.random() < 1 / seen) who = props[i];
+      }
+      if (!who) return;
+
+      fireworkLights.push({
+        x: who.x,
+        y: height * 0.16 + Math.random() * height * 0.12
+      });
+      if (fireworkLights.length > 4) fireworkLights.shift();
+    }
+
+    function takeFireworkLights() {
+      return fireworkLights.splice(0, fireworkLights.length);
     }
 
     function buildLandscape() {
@@ -126,8 +214,10 @@
         cabin: { rows: 5, cols: 7 },
         chalet: { rows: 5, cols: 9 },
         gift: { rows: 4, cols: 5 },
+        present: { rows: 3, cols: 5 },
         deer: { rows: 4, cols: 9 },
-        person: { rows: 5, cols: 5 }
+        person: { rows: 5, cols: 5 },
+        campfire: { rows: 3, cols: 5 }
       };
       const placed = [];
 
@@ -166,9 +256,12 @@
         return spans.filter((s) => s[1] - s[0] > 8);
       }
 
-      function tooClose(x, y, halfW, propH) {
+      function tooClose(x, y, halfW, propH, ignore) {
         for (let i = 0; i < placed.length; i++) {
           const p = placed[i];
+          // `ignore` lets a present sit in the shadow of the very pine it is
+          // tucked beside, while still clearing every other prop.
+          if (ignore && p.ref === ignore) continue;
           // Two props may share a column only if their boxes stay clear of each
           // other; otherwise they need a real horizontal gap.
           if (halfW + p.halfW + 8 - Math.abs(x - p.x) <= 0) continue;
@@ -219,9 +312,109 @@
             if (!ok) continue;
             if (tooClose(x, y, halfW, propH)) continue;
 
-            placed.push({ x, y, halfW, propH });
-            props.push({ kind, x, y, fontSize: fs, flip, fade: tier.fade, smokeAcc: Math.random() * 0.6 });
+            const propObj = {
+              kind, x, y, fontSize: fs, flip, fade: tier.fade,
+              smokeAcc: Math.random() * 0.6, anchorX: x, anchorY: y,
+              // Decorrelates per-prop animation (campfire flicker) so neighbours
+              // never pulse in lockstep.
+              phase: Math.random() * Math.PI * 2
+            };
+            placed.push({ x, y, halfW, propH, ref: propObj });
+            props.push(propObj);
             return true;
+          }
+        }
+        return false;
+      }
+
+      /**
+       * Tuck presents in beside the pines, as if they were left under the trees.
+       * A present is anchored to one pine (that pine is excluded from the
+       * spacing test, so the pair still reads as one little vignette) but must
+       * clear every other prop and the tree cone.
+       */
+      function seedPresents() {
+        const rng = TreeApp.createRng(20261225);
+        const pines = props.filter((p) => p.kind === 'pineTall' || p.kind === 'pineSmall');
+        const budget = width < 480 ? 2 : width < 700 ? 3 : 5;
+        let made = 0;
+
+        for (let i = 0; i < pines.length && made < budget; i++) {
+          const pine = pines[i];
+          const fs = Math.max(7, Math.round(pine.fontSize * 0.82));
+          const halfW = shapes.present.cols * 0.5 * fs * 0.62;
+          const propH = shapes.present.rows * fs * 1.08;
+          const dir = rng() < 0.5 ? -1 : 1;
+          const off = pine.fontSize * (2.2 + rng() * 1.4);
+          const x = clamp(pine.x + dir * off, 12, width - 12);
+          const y = pine.y;
+
+          const band = freeSpans(y - propH, y + 4, 12);
+          const clear = band.some((b) => x - halfW >= b[0] - 1 && x + halfW <= b[1] + 1);
+          if (!clear) continue;
+          if (tooClose(x, y, halfW, propH, pine)) continue;
+
+          const propObj = {
+            kind: 'present', x, y, fontSize: fs, flip: false, fade: pine.fade,
+            smokeAcc: 0, tone: Math.floor(rng() * PRESENT_TONES.length),
+            anchorX: x, anchorY: y
+          };
+          placed.push({ x, y, halfW, propH, ref: propObj });
+          props.push(propObj);
+          made++;
+        }
+      }
+
+      function countKind(kind) {
+        let n = 0;
+        for (let i = 0; i < props.length; i++) if (props[i].kind === kind) n++;
+        return n;
+      }
+
+      /**
+       * Guarantee a fallback placement for a prop that must always exist: the
+       * gift secret, and the pair of villagers that trade presents. Curated
+       * slots can be crowded out on small viewports; this walks the near tiers,
+       * deepening the search and preferring the roomiest span, so nothing the
+       * scene depends on can silently go missing.
+       */
+      function placeFallback(kind, needed) {
+        if (!needed()) return false;
+        const shape = shapes[kind];
+        const fs = Math.max(8, Math.round(fontSize * 0.9));
+        const halfW = shape.cols * 0.5 * fs * 0.62;
+        const propH = shape.rows * fs * 1.08;
+
+        for (let ti = 3; ti >= 0; ti--) {
+          for (let step = 0; step <= 6; step++) {
+            const dep = 0.42 + step * 0.09;      // down toward the tree line
+            const probeY = tierYAt(width * 0.5, ti, dep);
+            const spans = freeSpans(probeY - propH, probeY + 4, 12)
+              .slice()
+              .sort((a, b) => (b[1] - b[0]) - (a[1] - a[0]));
+
+            for (let i = 0; i < spans.length; i++) {
+              const span = spans[i];
+              const usable = span[1] - span[0] - 2 * halfW;
+              if (usable < 0) continue;
+
+              const x = clamp(span[0] + halfW + 0.5 * usable, span[0] + halfW, span[1] - halfW);
+              const y = tierYAt(x, ti, dep);
+              if (y < 8 || y > height - 6) continue;
+
+              const band = freeSpans(y - propH, y + 4, 12);
+              const ok = band.some((b) => x - halfW >= b[0] - 1 && x + halfW <= b[1] + 1);
+              if (!ok || tooClose(x, y, halfW, propH)) continue;
+
+              const propObj = {
+                kind, x, y, fontSize: fs, flip: false,
+                fade: tiers[ti].fade, smokeAcc: 0, anchorX: x, anchorY: y,
+                phase: Math.random() * Math.PI * 2
+              };
+              placed.push({ x, y, halfW, propH, ref: propObj });
+              props.push(propObj);
+              return true;
+            }
           }
         }
         return false;
@@ -239,7 +432,11 @@
         addProp('cabin', 2, 0.50, 'right', 0.30);
         addProp('gift', 2, 0.62, 'right', 0.75);
         addProp('pineTall', 3, 0.32, 'left', 0.30);
+        addProp('person', 3, 0.44, 'left', 0.55);
         addProp('person', 3, 0.48, 'right', 0.35);
+        addProp('person', 0, 0.20, 'right', 0.55);
+        addProp('campfire', 3, 0.40, 'left', 0.34);
+        addProp('person', 3, 0.40, 'left', 0.16);
         addProp('pineSmall', 3, 0.30, 'right', 0.90);
       } else if (width < 700) {
         // Phablets and small tablets.
@@ -256,6 +453,9 @@
         addProp('pineTall', 3, 0.30, 'left', 0.25);
         addProp('chalet', 3, 0.55, 'right', 0.30);
         addProp('person', 3, 0.45, 'right', 0.72);
+        addProp('person', 2, 0.30, 'right', 0.60);
+        addProp('campfire', 2, 0.42, 'right', 0.34);
+        addProp('person', 2, 0.42, 'right', 0.14);
         addProp('pineSmall', 3, 0.30, 'right', 0.92);
       } else {
         // Tablets, laptops and desktops: a full spread over all four tiers.
@@ -264,12 +464,18 @@
         addProp('person', 0, 0.34, 'left', 0.88);
         addProp('pineTall', 0, 0.08, 'right', 0.12);
         addProp('cabin', 0, 0.16, 'right', 0.60);
+        addProp('person', 0, 0.22, 'right', 0.34);
+        addProp('campfire', 0, 0.24, 'left', 0.30);
+        addProp('person', 0, 0.24, 'left', 0.12);
 
         addProp('chalet', 1, 0.16, 'left', 0.12);
         addProp('person', 1, 0.34, 'left', 0.62);
         addProp('pineSmall', 1, 0.12, 'right', 0.20);
         addProp('person', 1, 0.38, 'right', 0.66);
         addProp('deer', 1, 0.24, 'right', 0.90);
+        addProp('person', 1, 0.30, 'right', 0.42);
+        addProp('campfire', 1, 0.30, 'left', 0.34);
+        addProp('person', 1, 0.30, 'left', 0.16);
 
         addProp('pineTall', 2, 0.18, 'left', 0.10);
         addProp('cabin', 2, 0.40, 'left', 0.52);
@@ -277,13 +483,30 @@
         addProp('person', 2, 0.30, 'right', 0.14);
         addProp('deer', 2, 0.44, 'right', 0.62);
         addProp('pineSmall', 2, 0.60, 'right', 0.92);
+        addProp('person', 2, 0.22, 'left', 0.30);
+        addProp('campfire', 2, 0.50, 'left', 0.72);
+        addProp('person', 2, 0.50, 'left', 0.56);
 
         addProp('pineSmall', 3, 0.22, 'left', 0.12);
         addProp('pineTall', 3, 0.50, 'left', 0.55);
         addProp('deer', 3, 0.34, 'left', 0.92);
         addProp('chalet', 3, 0.40, 'right', 0.20);
         addProp('pineTall', 3, 0.60, 'right', 0.78);
+        addProp('person', 3, 0.28, 'right', 0.52);
+        addProp('campfire', 3, 0.36, 'right', 0.70);
+        addProp('person', 3, 0.36, 'right', 0.88);
       }
+
+      seedPresents();
+      placeFallback('gift', () => countKind('gift') === 0);
+      // The campfire is a signature of the scene: keep at least one lit even if
+      // the curated slots were crowded out (only on roomy viewports, where a
+      // fire and its keeper fit without clutter).
+      if (width >= 700) placeFallback('campfire', () => countKind('campfire') === 0);
+      for (let i = 0; i < 2 && countKind('person') < 2; i++) {
+        if (!placeFallback('person', () => true)) break;
+      }
+      chooseExchangePair();
     }
 
     function resize(ui) {
@@ -299,6 +522,16 @@
       treeCone = (ui && ui.tree) || null;
 
       buildLandscape();
+
+      // Reset the villagers' trade so a rebuild never resumes mid-hand-off.
+      exchange.active = false;
+      exchange.phase = 'idle';
+      exchange.nextIn = 9;
+      exchangeSparks.length = 0;
+
+      // Give the villagers a fresh, slightly random starting cadence.
+      fireworkLights.length = 0;
+      lightTimer = 2 + Math.random() * 3;
 
       santa.speed = clamp(width * 0.028, 22, 40);
       santa.y = clamp(height * 0.06, 26, 52);
@@ -531,6 +764,21 @@
       }
     }
 
+    /** A decorative wrapped present, tucked in at the foot of a pine. */
+    function drawPresent(prop) {
+      const tone = PRESENT_TONES[prop.tone % PRESENT_TONES.length];
+      const ribbon = 'rgba(255, 216, 96, 0.94)';
+      const bow = 'rgba(255, 244, 190, 0.96)';
+
+      const rows = [
+        [{ text: ' /^\\ ', color: bow }],
+        [{ text: '[', color: tone.edge }, { text: '=', color: tone.paper }, { text: '#', color: ribbon }, { text: '=', color: tone.paper }, { text: ']', color: tone.edge }],
+        [{ text: '[', color: tone.edge }, { text: '=', color: tone.paper }, { text: '#', color: ribbon }, { text: '=', color: tone.paper }, { text: ']', color: tone.edge }]
+      ];
+
+      drawAsciiLines(prop.x, prop.y, prop.fontSize, rows);
+    }
+
     function drawDeer(prop) {
       const isHover = hoveredId === 'deer';
       const coat = isHover ? 'rgba(255, 200, 140, 0.92)' : 'rgba(176, 126, 82, 0.72)';
@@ -562,8 +810,13 @@
       const scarf = 'rgba(255, 212, 90, 0.82)';
       const snow = 'rgba(216, 236, 226, 0.70)';
 
-      // Gentle bob so the scene feels alive without a second moving object.
-      const bob = Math.sin(time * 1.8 + prop.x * 0.03) * 0.6;
+      // Gentle idle bob; a livelier bounce while out trading presents. The
+      // phase is keyed off the anchor so colour/rhythm never flicker as the
+      // villager walks across the snow.
+      const walking = exchange.active && (prop === pairA || prop === pairB);
+      const bob = walking
+        ? Math.abs(Math.sin(time * 9)) * 1.3 - 0.65
+        : Math.sin(time * 1.8 + prop.anchorX * 0.03) * 0.6;
       const fs = prop.fontSize;
 
       const rows = prop.flip
@@ -583,7 +836,7 @@
         ];
 
       // Vary coat color per person for a little village feel.
-      const useAlt = Math.floor(prop.x / 60) % 2 === 0;
+      const useAlt = Math.floor(prop.anchorX / 60) % 2 === 0;
       const coatColor = useAlt ? coatAlt : coat;
       for (let r = 0; r < rows.length; r++) {
         for (let s = 0; s < rows[r].length; s++) {
@@ -592,6 +845,45 @@
       }
 
       drawAsciiLines(prop.x, prop.y + bob, fs, rows);
+    }
+
+    /**
+     * A small campfire the villagers gather round. The light breathes: two
+     * incommensurate sines (one slow, one fast) ride a per-prop phase, so the
+     * glow flickers naturally and no two fires pulse together.
+     */
+    function drawCampfire(prop) {
+      const fs = prop.fontSize;
+      const flicker = clamp(
+        0.72 + Math.sin(time * 9.3 + prop.phase) * 0.16 + Math.sin(time * 21.7 + prop.phase * 1.7) * 0.1,
+        0.42,
+        1
+      );
+
+      // Warm pool of light on the snow, its reach and brightness tied to the
+      // flicker so the ground seems to be lit by the flames themselves.
+      const glowR = fs * (3.4 + flicker * 1.8);
+      const grad = ctx.createRadialGradient(prop.x, prop.y - fs * 0.7, 1, prop.x, prop.y - fs * 0.7, glowR);
+      grad.addColorStop(0, `rgba(255, 176, 74, ${(0.22 * flicker).toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(255, 138, 60, ${(0.10 * flicker).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(255, 138, 60, 0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(prop.x, prop.y - fs * 0.7, glowR, 0, Math.PI * 2);
+      ctx.fill();
+
+      const log = 'rgba(96, 66, 42, 0.9)';
+      const ember = `rgba(255, ${Math.round(150 + flicker * 60)}, 70, 0.92)`;
+      const flameHot = `rgba(255, ${Math.round(196 + flicker * 46)}, 128, 0.96)`;
+      const flameCool = 'rgba(255, 122, 52, 0.9)';
+
+      const rows = [
+        [{ text: '(', color: flameCool }, { text: '^', color: flameHot }, { text: ')', color: flameCool }],
+        [{ text: '/', color: flameCool }, { text: '#', color: flameHot }, { text: '\\', color: flameCool }],
+        [{ text: '=', color: log }, { text: '=', color: ember }, { text: '=', color: log }]
+      ];
+
+      drawAsciiLines(prop.x, prop.y, fs, rows);
     }
 
     function updateAndDrawSmoke(dt) {
@@ -611,6 +903,138 @@
         ctx.font = '10px Consolas, "SFMono-Regular", Menlo, monospace';
         ctx.fillStyle = `rgba(196, 216, 206, ${alpha.toFixed(3)})`;
         ctx.fillText(p.glyph, p.x, p.y);
+      }
+    }
+
+    function spawnExchangeSparks(x, y) {
+      for (let i = 0; i < 12; i++) {
+        if (exchangeSparks.length >= 60) break;
+        const ang = (i / 12) * Math.PI * 2 + Math.random() * 0.3;
+        const sp = 20 + Math.random() * 40;
+        exchangeSparks.push({
+          x: x,
+          y: y,
+          vx: Math.cos(ang) * sp,
+          vy: Math.sin(ang) * sp - 10,
+          life: 0,
+          maxLife: 0.5 + Math.random() * 0.4,
+          glyph: Math.random() < 0.5 ? '+' : '·'
+        });
+      }
+    }
+
+    /**
+     * Drive the two chosen villagers through approach → hand over → return.
+     * Positions are written straight onto the props so the existing draw code
+     * renders them, and restored to their anchors when the exchange ends.
+     */
+    function updateExchange(dt) {
+      if (!pairA || !pairB) return;
+
+      if (!exchange.active) {
+        pairA.x = pairA.anchorX;
+        pairA.y = pairA.anchorY;
+        pairB.x = pairB.anchorX;
+        pairB.y = pairB.anchorY;
+        exchange.nextIn -= dt;
+        if (exchange.nextIn <= 0) {
+          exchange.active = true;
+          exchange.phase = 'approach';
+          exchange.t = 0;
+          exchange.receipt = false;
+          exchange.ax = pairA.anchorX;
+          exchange.ay = pairA.anchorY;
+          exchange.bx = pairB.anchorX;
+          exchange.by = pairB.anchorY;
+          exchange.mx = (exchange.ax + exchange.bx) * 0.5;
+          exchange.my = (exchange.ay + exchange.by) * 0.5;
+          exchange.gap = Math.max(26, pairA.fontSize * 3.2);
+        }
+        return;
+      }
+
+      exchange.t += dt;
+      const ease = (u) => u * u * (3 - 2 * u);
+
+      if (exchange.phase === 'approach') {
+        const u = Math.min(1, exchange.t / 1.7);
+        const e = ease(u);
+        pairA.x = exchange.ax + (exchange.mx - exchange.gap - exchange.ax) * e;
+        pairA.y = exchange.ay + (exchange.my - exchange.ay) * e;
+        pairB.x = exchange.bx + (exchange.mx + exchange.gap - exchange.bx) * e;
+        pairB.y = exchange.by + (exchange.my - exchange.by) * e;
+        if (u >= 1) {
+          exchange.phase = 'give';
+          exchange.t = 0;
+        }
+      } else if (exchange.phase === 'give') {
+        const u = Math.min(1, exchange.t / 1.15);
+        // A small arc from giver to receiver makes the hand-off readable.
+        exchange.present.x = pairA.x + (pairB.x - pairA.x) * u;
+        const arcBase = (pairA.y + pairB.y) * 0.5 - pairA.fontSize * 2.4;
+        exchange.present.y = arcBase - Math.sin(u * Math.PI) * pairA.fontSize * 1.8;
+        if (u >= 1 && !exchange.receipt) {
+          exchange.receipt = true;
+          spawnExchangeSparks(pairB.x, arcBase);
+        }
+        if (u >= 1) {
+          exchange.phase = 'return';
+          exchange.t = 0;
+        }
+      } else if (exchange.phase === 'return') {
+        const u = Math.min(1, exchange.t / 1.6);
+        const e = ease(u);
+        const startA = exchange.mx - exchange.gap;
+        const startB = exchange.mx + exchange.gap;
+        pairA.x = startA + (exchange.ax - startA) * e;
+        pairA.y = exchange.my + (exchange.ay - exchange.my) * e;
+        pairB.x = startB + (exchange.bx - startB) * e;
+        pairB.y = exchange.my + (exchange.by - exchange.my) * e;
+        if (u >= 1) {
+          exchange.active = false;
+          exchange.phase = 'idle';
+          exchange.receipt = false;
+          exchange.nextIn = 14 + Math.random() * 12;
+          pairA.x = pairA.anchorX;
+          pairA.y = pairA.anchorY;
+          pairB.x = pairB.anchorX;
+          pairB.y = pairB.anchorY;
+        }
+      }
+    }
+
+    function drawExchangePresent() {
+      if (!exchange.active || exchange.phase !== 'give' || !pairA) return;
+      const fs = Math.max(8, Math.round(pairA.fontSize * 0.92));
+      const rows = [
+        [{ text: ' /\\ ', color: 'rgba(255, 244, 190, 0.98)' }],
+        [
+          { text: '[', color: 'rgba(255, 240, 160, 0.98)' },
+          { text: '#', color: 'rgba(255, 90, 106, 0.98)' },
+          { text: ']', color: 'rgba(255, 240, 160, 0.98)' }
+        ]
+      ];
+      drawAsciiLines(exchange.present.x, exchange.present.y, fs, rows);
+    }
+
+    function updateAndDrawExchangeSparks(dt) {
+      if (exchangeSparks.length === 0) return;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.font = '12px Consolas, "SFMono-Regular", Menlo, monospace';
+      for (let i = exchangeSparks.length - 1; i >= 0; i--) {
+        const s = exchangeSparks[i];
+        s.life += dt;
+        if (s.life >= s.maxLife) {
+          exchangeSparks.splice(i, 1);
+          continue;
+        }
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.vy += 30 * dt;
+        const alpha = 1 - s.life / s.maxLife;
+        ctx.fillStyle = `rgba(255, 236, 170, ${(alpha * 0.9).toFixed(3)})`;
+        ctx.fillText(s.glyph, s.x, s.y);
       }
     }
 
@@ -715,22 +1139,33 @@
       drawMountains();
       drawHills();
 
+      updateExchange(dt);
+      updateFireworkLights(dt);
+
       for (let i = 0; i < props.length; i++) {
         const prop = props[i];
         // Back tiers are hazed out for depth, but a hovered secret stays lit.
         const lit = (prop.kind === 'gift' && hoveredId === 'gift') || (prop.kind === 'deer' && hoveredId === 'deer');
-        ctx.globalAlpha = lit ? 1 : prop.fade;
+        // Villagers out trading a present step to full opacity so the moment reads.
+        const isActor = exchange.active && (prop === pairA || prop === pairB);
+        ctx.globalAlpha = lit || isActor ? 1 : prop.fade;
         if (prop.kind === 'pineTall') drawPine(prop, true);
         else if (prop.kind === 'pineSmall') drawPine(prop, false);
         else if (prop.kind === 'cabin') drawHouse(prop, false, dt);
         else if (prop.kind === 'chalet') drawHouse(prop, true, dt);
         else if (prop.kind === 'gift') drawGift(prop);
+        else if (prop.kind === 'present') drawPresent(prop);
         else if (prop.kind === 'deer') drawDeer(prop);
         else if (prop.kind === 'person') drawPerson(prop);
+        else if (prop.kind === 'campfire') drawCampfire(prop);
       }
       ctx.globalAlpha = 1;
 
       updateAndDrawSmoke(dt);
+
+      drawExchangePresent();
+      updateAndDrawExchangeSparks(dt);
+      ctx.globalAlpha = 1;
     }
 
     function getHotspots() {
@@ -792,9 +1227,29 @@
     }
 
     function getStats() {
-      return { props: props.length };
+      let presents = 0;
+      let persons = 0;
+      let gifts = 0;
+      let campfires = 0;
+      for (let i = 0; i < props.length; i++) {
+        const k = props[i].kind;
+        if (k === 'present') presents++;
+        else if (k === 'person') persons++;
+        else if (k === 'gift') gifts++;
+        else if (k === 'campfire') campfires++;
+      }
+      return {
+        props: props.length,
+        presents,
+        persons,
+        gifts,
+        campfires,
+        hasExchangePair: !!(pairA && pairB),
+        exchangeActive: exchange.active,
+        exchangePhase: exchange.phase
+      };
     }
 
-    return { resize, step, getHotspots, setHovered, setSleighPaused, summonSanta, getStats };
+    return { resize, step, getHotspots, setHovered, setSleighPaused, summonSanta, getStats, takeFireworkLights };
   };
 })();
